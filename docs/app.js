@@ -137,6 +137,9 @@
     showErrors();
     for (const k in s) form[k].value = s[k];
     limit();
+    mark = null;
+    say('', 'Ready to send.');
+    draw();
   });
   form.category.addEventListener('change', limit);
   $('reset').addEventListener('click', () => { mine = []; mark = null; save(); say('', 'Your rows are cleared.'); draw(); });
