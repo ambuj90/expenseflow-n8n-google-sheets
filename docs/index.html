@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExpenseFlow: expense claims that save themselves to Google Sheets with n8n</title>
+<meta name="description" content="Fill in a bill, and n8n checks it, catches duplicates, applies the approval limit and adds the row to Google Sheets. Free live demo, workflow and source code.">
+<link rel="canonical" href="https://ambuj90.github.io/expenseflow-n8n-google-sheets/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ExpenseFlow: expense claims to Google Sheets with n8n">
+<meta property="og:description" content="Try the live demo, then run it with your own n8n and sheet.">
+<meta property="og:image" content="https://ambuj90.github.io/expenseflow-n8n-google-sheets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2322306b'/%3E%3Cpath d='M9 6h14v20l-3.5-2.4L16 26l-3.5-2.4L9 26z' fill='%23fff'/%3E%3Cpath d='M12.5 12h7M12.5 17h7' stroke='%2322306b' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h18v26l-4.5-3L16 29l-4.5-3L7 29z" fill="#fff"/><path d="M11.5 11h9M11.5 17h9" stroke="#22306b" stroke-width="2.4"/></svg>
+    <b>ExpenseFlow</b>
+    <span id="mode" class="mode">Demo</span>
+    <nav><a href="https://github.com/ambuj90/expenseflow-n8n-google-sheets">Source code</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="intro">
+    <h1>Claim a bill.<br>The sheet fills itself.</h1>
+    <p id="about">n8n checks the bill, stops duplicates, applies the approval limit and adds the row. This demo runs the same rules in your browser, so you can try it without n8n.</p>
+  </div>
+
+  <div class="desk">
+    <form id="form" novalidate>
+      <div class="formhead"><h2>New claim</h2>
+        <label class="pick">Fill a sample
+          <select id="sample">
+            <option value="">Choose</option>
+            <option value="small">Small cab bill</option>
+            <option value="big">Hotel bill over the limit</option>
+            <option value="again">Same bill again</option>
+          </select>
+        </label>
+      </div>
+      <div class="f full"><label for="employee">Your name</label><input id="employee" name="employee" autocomplete="name" maxlength="60"></div>
+      <div class="f"><label for="department">Department</label><select id="department" name="department"></select></div>
+      <div class="f"><label for="category">Category</label><select id="category" name="category"></select></div>
+      <div class="f full"><label for="vendor">Shop or company on the bill</label><input id="vendor" name="vendor" autocomplete="off" maxlength="80"></div>
+      <div class="f"><label for="billNumber">Bill number</label><input id="billNumber" name="billNumber" autocomplete="off" maxlength="40"></div>
+      <div class="f"><label for="billDate">Bill date</label><input id="billDate" name="billDate" type="date"></div>
+      <div class="f"><label for="total">Bill total (₹)</label><input id="total" name="total" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      <div class="f"><label for="gst">GST in the bill (₹)</label><input id="gst" name="gst" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></div>
+      <p class="limit full" id="limit">Choose a category to see its limit.</p>
+      <button class="full" id="send">Send claim</button>
+    </form>
+
+    <section class="book" aria-label="Claims sheet">
+      <div id="result" class="result" role="status">Your answer from the automation shows here.</div>
+      <div class="sheet" tabindex="0" role="region" aria-label="Claims sheet, scroll sideways for more columns">
+        <table>
+          <thead><tr class="letters" aria-hidden="true" id="letters"></tr><tr id="heads"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="foot">
+        <span class="tab">Claims</span>
+        <span id="sum"></span>
+        <span class="acts"><button type="button" class="plain" id="reset">Clear my rows</button><a class="plain" id="open" hidden target="_blank" rel="noopener">Open Google Sheet</a><button type="button" class="plain" id="csv">Download for Excel</button></span>
+      </div>
+    </section>
+  </div>
+
+  <section class="how">
+    <h2>What happens after you press Send claim</h2>
+    <ol>
+      <li><b>Check the bill</b> Missing fields, a future date or GST above the total go back to the form.</li>
+      <li><b>Look for the same bill</b> “CC-2291” and “cc 2291” from the same shop count as one bill.</li>
+      <li><b>Apply the limit</b> Small claims are approved. Bigger or old bills wait for a manager.</li>
+      <li><b>Add the row</b> The claim goes into Google Sheets with its own Claim ID.</li>
+      <li><b>Tell the manager</b> An email goes out only when a claim needs approval.</li>
+    </ol>
+  </section>
+
+  <section class="get">
+    <div>
+      <h2>Run it with your own n8n</h2>
+      <p>Import the workflow, pick your sheet, set one secret. The <a href="https://github.com/ambuj90/expenseflow-n8n-google-sheets#set-it-up">setup guide</a> has every step.</p>
+      <ul class="files">
+        <li><a href="expense-claims.json" download>Expense claims workflow</a> <span>form to sheet</span></li>
+        <li><a href="ask-claims-agent.json" download>Ask the sheet, AI Agent workflow</a> <span>questions in chat, read only</span></li>
+        <li><a href="sheet-columns.csv" download>Sheet columns</a> <span>the header row to import</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap">Sample names and bills are made up. Built by <a href="https://ambujsharma.com">Ambuj Sharma</a>. Video guides in Hindi and English on <a href="https://www.youtube.com/@ambujsharma7642">YouTube</a>.</div></footer>
+<script src="rules.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

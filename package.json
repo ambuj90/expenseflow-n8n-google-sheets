@@ -1,0 +1,15 @@
+{
+  "name": "expenseflow-n8n-google-sheets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expense claims that save themselves to Google Sheets with n8n",
+  "license": "MIT",
+  "author": "Ambuj Sharma (https://ambujsharma.com)",
+  "engines": { "node": ">=20.6" },
+  "scripts": {
+    "start": "node --env-file=.env server.js",
+    "demo": "node server.js",
+    "build": "node scripts/build-workflow.js",
+    "test": "node --test"
+  }
+}

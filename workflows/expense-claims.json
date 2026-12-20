@@ -1,0 +1,568 @@
+{
+  "name": "Expense claims to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "expense-claim",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "webhook",
+      "name": "Webhook",
+      "webhookId": "c2b4e0d6-7a51-4f0e-9b7e-5d1f3a6c8e21"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Made from docs/rules.js. To change a limit, edit the LIMITS list below.\nconst module = { exports: {} };\n(function (root) {\n  const LIMITS = {\n    Travel: 3000,\n    Meals: 1500,\n    Hotel: 5000,\n    'Office supplies': 2000,\n    Software: 2500,\n  };\n  const DEPARTMENTS = ['Sales', 'Engineering', 'HR', 'Finance', 'Operations'];\n  const MAX_AGE_DAYS = 60;\n  const MAX_TOTAL = 500000;\n\n  const COLUMNS = [\n    'Claim ID', 'Employee', 'Category', 'Vendor', 'Bill total', 'Status', 'Reason', 'Department',\n    'Bill number', 'Bill date', 'GST in bill', 'Submitted', 'Bill key',\n  ];\n\n  const text = (v, max) => String(v == null ? '' : v).replace(/\\s+/g, ' ').trim().slice(0, max);\n  const money = (v) => (v === '' || v == null ? NaN : Math.round(Number(v) * 100) / 100);\n  const rupees = (n) => '₹' + n.toLocaleString('en-IN');\n\n  // Today's date in India, whatever time zone the server runs in\n  function todayIST(now) {\n    return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);\n  }\n\n  function isDate(s) {\n    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return false;\n    const d = new Date(s + 'T00:00:00Z');\n    return !isNaN(d) && d.toISOString().slice(0, 10) === s;\n  }\n\n  // The same bill typed as \"INV 104\" or \"inv-104\" gives the same key\n  function billKey(vendor, billNumber) {\n    const clean = (s) => s.toLowerCase().replace(/[^\\p{L}\\p{M}\\p{N}]/gu, '');\n    return clean(vendor) + '#' + clean(billNumber);\n  }\n\n  function checkClaim(input, now = new Date(), random = Math.random) {\n    const b = input && typeof input === 'object' ? input : {};\n    const errors = {};\n    const employee = text(b.employee, 60);\n    const department = text(b.department, 40);\n    const category = text(b.category, 40);\n    const vendor = text(b.vendor, 80);\n    const billNumber = text(b.billNumber, 40);\n    const billDate = text(b.billDate, 10);\n    const total = money(b.total);\n    const gst = b.gst === '' || b.gst == null ? 0 : money(b.gst);\n    const today = todayIST(now);\n\n    if (employee.length < 2) errors.employee = 'Enter your name';\n    if (!DEPARTMENTS.includes(department)) errors.department = 'Choose a department';\n    if (!Object.hasOwn(LIMITS, category)) errors.category = 'Choose a category';\n    if (!/[\\p{L}\\p{N}]/u.test(vendor)) errors.vendor = 'Enter the shop or company on the bill';\n    if (!/[\\p{L}\\p{N}]/u.test(billNumber)) errors.billNumber = 'Enter the bill number';\n    if (!isDate(billDate)) errors.billDate = 'Enter the date on the bill';\n    else if (billDate > today) errors.billDate = 'The bill date is in the future';\n    if (!(total > 0)) errors.total = 'Enter the bill total';\n    else if (total > MAX_TOTAL) errors.total = 'Claims above ' + rupees(MAX_TOTAL) + ' go to Finance directly';\n    if (!(gst >= 0)) errors.gst = 'GST must be a number';\n    else if (total > 0 && gst >= total) errors.gst = 'GST must be less than the bill total';\n\n    if (Object.keys(errors).length) return { ok: false, errors };\n\n    const reasons = [];\n    if (total > LIMITS[category]) reasons.push('Over the ' + rupees(LIMITS[category]) + ' limit for ' + category.toLowerCase());\n    const age = Math.round((Date.parse(today) - Date.parse(billDate)) / 86400000);\n    if (age > MAX_AGE_DAYS) reasons.push('Bill is ' + age + ' days old');\n\n    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';\n    let tail = '';\n    for (let i = 0; i < 5; i++) tail += abc[Math.floor(random() * abc.length)];\n    const ist = new Date(now.getTime() + 330 * 60000).toISOString();\n\n    return {\n      ok: true,\n      needsApproval: reasons.length > 0,\n      row: {\n        'Claim ID': 'EXP-' + today.replace(/-/g, '') + '-' + tail,\n        Submitted: ist.slice(0, 10) + ' ' + ist.slice(11, 16),\n        Employee: employee,\n        Department: department,\n        Category: category,\n        Vendor: vendor,\n        'Bill number': billNumber,\n        'Bill date': billDate,\n        'Bill total': total,\n        'GST in bill': gst,\n        Status: reasons.length ? 'Needs approval' : 'Approved',\n        Reason: reasons.join('. ') || 'Within policy',\n        'Bill key': billKey(vendor, billNumber),\n      },\n    };\n  }\n\n  const api = { LIMITS, DEPARTMENTS, COLUMNS, MAX_AGE_DAYS, checkClaim, billKey, todayIST };\n  if (typeof module !== 'undefined' && module.exports) module.exports = api;\n  else root.ExpenseRules = api;\n})(typeof globalThis !== 'undefined' ? globalThis : this);\n\nreturn { json: module.exports.checkClaim($json.body) };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "check-claim",
+      "name": "Check claim"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "claim-is-valid",
+      "name": "Claim is valid?"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "choose your spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "choose the Claims sheet"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Bill key",
+              "lookupValue": "={{ $json.row['Bill key'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        -100
+      ],
+      "id": "find-same-bill",
+      "name": "Find same bill",
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "duplicate",
+              "leftValue": "={{ Boolean($json['Claim ID']) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        -100
+      ],
+      "id": "already-claimed",
+      "name": "Already claimed?"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "choose your spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "choose the Claims sheet"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Claim ID": "={{ $('Check claim').item.json.row['Claim ID'] }}",
+            "Employee": "={{ $('Check claim').item.json.row['Employee'] }}",
+            "Category": "={{ $('Check claim').item.json.row['Category'] }}",
+            "Vendor": "={{ $('Check claim').item.json.row['Vendor'] }}",
+            "Bill total": "={{ $('Check claim').item.json.row['Bill total'] }}",
+            "Status": "={{ $('Check claim').item.json.row['Status'] }}",
+            "Reason": "={{ $('Check claim').item.json.row['Reason'] }}",
+            "Department": "={{ $('Check claim').item.json.row['Department'] }}",
+            "Bill number": "={{ $('Check claim').item.json.row['Bill number'] }}",
+            "Bill date": "={{ $('Check claim').item.json.row['Bill date'] }}",
+            "GST in bill": "={{ $('Check claim').item.json.row['GST in bill'] }}",
+            "Submitted": "={{ $('Check claim').item.json.row['Submitted'] }}",
+            "Bill key": "={{ $('Check claim').item.json.row['Bill key'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Claim ID",
+              "displayName": "Claim ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Employee",
+              "displayName": "Employee",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Vendor",
+              "displayName": "Vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Bill total",
+              "displayName": "Bill total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Department",
+              "displayName": "Department",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Bill number",
+              "displayName": "Bill number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Bill date",
+              "displayName": "Bill date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "GST in bill",
+              "displayName": "GST in bill",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Submitted",
+              "displayName": "Submitted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Bill key",
+              "displayName": "Bill key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1160,
+        0
+      ],
+      "id": "add-row-to-sheet",
+      "name": "Add row to sheet",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { message: 'Claim saved', claim: $('Check claim').item.json.row } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        -60
+      ],
+      "id": "reply-saved",
+      "name": "Reply: saved"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "approval",
+              "leftValue": "={{ $('Check claim').item.json.needsApproval }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1620,
+        -60
+      ],
+      "id": "needs-approval",
+      "name": "Needs approval?"
+    },
+    {
+      "parameters": {
+        "sendTo": "manager@example.com",
+        "subject": "=Expense claim needs approval: {{ $('Check claim').item.json.row['Claim ID'] }}",
+        "emailType": "text",
+        "message": "={{ $('Check claim').item.json.row.Employee }} ({{ $('Check claim').item.json.row.Department }}) claimed ₹{{ $('Check claim').item.json.row['Bill total'] }} for {{ $('Check claim').item.json.row.Category }}.\nReason: {{ $('Check claim').item.json.row.Reason }}\n\nOpen the sheet and change the Status to Approved or Rejected.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1860,
+        -80
+      ],
+      "id": "email-the-manager",
+      "name": "Email the manager",
+      "disabled": true,
+      "webhookId": "3f1d9c52-0b7e-4c1a-8a55-9e2f6d7b1c40"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { message: 'Check the marked fields', errors: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        160
+      ],
+      "id": "reply-fix-the-form",
+      "name": "Reply: fix the form"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { message: 'This bill is already claimed: ' + $json['Claim ID'] } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1160,
+        -220
+      ],
+      "id": "reply-duplicate",
+      "name": "Reply: duplicate"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { message: 'Google Sheets did not save the claim' } }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        180
+      ],
+      "id": "reply-not-saved",
+      "name": "Reply: not saved"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check claim": {
+      "main": [
+        [
+          {
+            "node": "Claim is valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim is valid?": {
+      "main": [
+        [
+          {
+            "node": "Find same bill",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: fix the form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find same bill": {
+      "main": [
+        [
+          {
+            "node": "Already claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already claimed?": {
+      "main": [
+        [
+          {
+            "node": "Reply: duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add row to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add row to sheet": {
+      "main": [
+        [
+          {
+            "node": "Reply: saved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply: saved": {
+      "main": [
+        [
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "Email the manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}
